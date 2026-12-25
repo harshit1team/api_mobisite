@@ -8,13 +8,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Public routes ok
-Route::get('/blogs', [PublicBlogController::class, 'index']);
-Route::get('/blogs/{slug}', [PublicBlogController::class, 'show']);
-Route::get('/areas', [AreaController::class, 'index']);
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/blogs', [PublicBlogController::class, 'index']);
+    Route::get('/blogs/{slug}', [PublicBlogController::class, 'show']);
+    Route::get('/areas', [AreaController::class, 'index']);
+});
 
 // Admin routes
 Route::prefix('admin')->group(function () {
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
     Route::middleware(['auth:sanctum', 'admin'])->group(function () {
         Route::get('/me', [AuthController::class, 'me']);

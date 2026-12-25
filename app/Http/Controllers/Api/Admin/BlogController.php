@@ -19,14 +19,17 @@ class BlogController extends Controller
         $query = Blog::query()->orderBy('created_at', 'desc');
 
         if ($search = $request->query('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('excerpt', 'like', "%{$search}%");
+            $escapedSearch = addcslashes(mb_substr((string) $search, 0, 255), '\\%_');
+            $query->where(function ($q) use ($escapedSearch) {
+                $q->where('title', 'like', "%{$escapedSearch}%")
+                  ->orWhere('excerpt', 'like', "%{$escapedSearch}%");
             });
         }
 
         if ($status = $request->query('status')) {
-            $query->where('status', $status);
+            if (in_array($status, ['draft', 'published', 'scheduled'], true)) {
+                $query->where('status', $status);
+            }
         }
 
         $blogs = $query->get();
@@ -42,19 +45,7 @@ class BlogController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255'],
-            'excerpt' => ['nullable', 'string', 'max:1000'],
-            'content' => ['required', 'string'],
-            'featured_image' => ['nullable', 'string'],
-            'seo_title' => ['nullable', 'string', 'max:255'],
-            'seo_description' => ['nullable', 'string', 'max:1000'],
-            'focus_keyword' => ['nullable', 'string', 'max:255'],
-            'status' => ['required', 'in:draft,published,scheduled'],
-            'published_at' => ['nullable', 'date'],
-            'author_name' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $this->validateBlogRequest($request);
 
         $slug = !empty($validated['slug'])
             ? Str::slug($validated['slug'])
@@ -114,19 +105,7 @@ class BlogController extends Controller
      */
     public function update(Request $request, Blog $blog): JsonResponse
     {
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255'],
-            'excerpt' => ['nullable', 'string', 'max:1000'],
-            'content' => ['required', 'string'],
-            'featured_image' => ['nullable', 'string'],
-            'seo_title' => ['nullable', 'string', 'max:255'],
-            'seo_description' => ['nullable', 'string', 'max:1000'],
-            'focus_keyword' => ['nullable', 'string', 'max:255'],
-            'status' => ['required', 'in:draft,published,scheduled'],
-            'published_at' => ['nullable', 'date'],
-            'author_name' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $this->validateBlogRequest($request);
 
         $slug = !empty($validated['slug'])
             ? Str::slug($validated['slug'])
@@ -196,6 +175,43 @@ class BlogController extends Controller
             'success' => true,
             'url' => $url,
             'location' => $url, // TinyMCE standard upload response expects 'location'
+        ]);
+    }
+
+    /**
+     * Validate blog creation/update payload.
+     */
+    private function validateBlogRequest(Request $request): array
+    {
+        return $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:255'],
+            'excerpt' => ['nullable', 'string', 'max:1000'],
+            'content' => ['required', 'string'],
+            'featured_image' => [
+                'nullable',
+                'string',
+                'max:2048',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed === '') {
+                        return;
+                    }
+                    $isRelative = str_starts_with($trimmed, '/');
+                    $isHttpUrl = preg_match('#^https?://#i', $trimmed) === 1
+                        && filter_var($trimmed, FILTER_VALIDATE_URL) !== false;
+
+                    if (! $isRelative && ! $isHttpUrl) {
+                        $fail("The {$attribute} must be a valid HTTP(S) URL or relative path.");
+                    }
+                },
+            ],
+            'seo_title' => ['nullable', 'string', 'max:255'],
+            'seo_description' => ['nullable', 'string', 'max:1000'],
+            'focus_keyword' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', 'in:draft,published,scheduled'],
+            'published_at' => ['nullable', 'date'],
+            'author_name' => ['nullable', 'string', 'max:255'],
         ]);
     }
 }

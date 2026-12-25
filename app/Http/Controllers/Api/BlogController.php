@@ -32,13 +32,15 @@ class BlogController extends Controller
         ->orderBy('published_at', 'desc');
 
         if ($search = $request->query('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('excerpt', 'like', "%{$search}%");
+            $escapedSearch = addcslashes(mb_substr((string) $search, 0, 255), '\\%_');
+            $query->where(function ($q) use ($escapedSearch) {
+                $q->where('title', 'like', "%{$escapedSearch}%")
+                  ->orWhere('excerpt', 'like', "%{$escapedSearch}%");
             });
         }
 
-        $blogs = $query->paginate($request->query('per_page', 10));
+        $perPage = min(max((int) $request->query('per_page', 10), 1), 100);
+        $blogs = $query->paginate($perPage);
 
         return response()->json([
             'success' => true,
@@ -66,8 +68,10 @@ class BlogController extends Controller
               ->orWhere('published_at', '<=', $now);
         })
         ->where(function ($q) use ($slugOrId) {
-            $q->where('slug', $slugOrId)
-              ->orWhere('id', $slugOrId);
+            $q->where('slug', $slugOrId);
+            if (ctype_digit($slugOrId)) {
+                $q->orWhere('id', (int) $slugOrId);
+            }
         })
         ->firstOrFail();
 

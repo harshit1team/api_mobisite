@@ -28,8 +28,8 @@ return [
     ))),
 
     'allowed_origins_patterns' => [
-        '#^https?://(www\.)?mobilriccarton\.com$#',
-        '#^https?://api-v1\.mb\.softsove\.life$#',
+        '#^https://(www\.)?mobilriccarton\.com$#',
+        '#^https://api-v1\.mb\.softsove\.life$#',
     ],
 
     'allowed_headers' => ['*'],
